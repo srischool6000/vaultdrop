@@ -1,0 +1,899 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VaultDrop — 9-Digit File Sharing</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    }
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      20%, 60% { transform: translateX(-6px); }
+      40%, 80% { transform: translateX(6px); }
+    }
+    .animate-shake {
+      animation: shake 0.35s ease-in-out;
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-slate-50 text-slate-900 antialiased flex flex-col">
+
+  <!-- Top Navigation -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-20">
+    <div class="max-w-3xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-sm">
+          <i data-lucide="shield-check" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-bold tracking-tight text-slate-900 leading-none">VaultDrop</h1>
+          <p class="text-xs text-slate-500 mt-0.5">9-digit code file sharing</p>
+        </div>
+      </div>
+
+      <!-- Mode Switcher -->
+      <nav class="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200/80" aria-label="Mode switcher">
+        <button id="tabUpload" type="button"
+          class="px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all flex items-center gap-1.5 bg-white text-indigo-600 shadow-sm">
+          <i data-lucide="upload-cloud" class="w-4 h-4"></i>
+          <span>Upload</span>
+        </button>
+        <button id="tabSearch" type="button"
+          class="px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all flex items-center gap-1.5 text-slate-600 hover:text-slate-900">
+          <i data-lucide="search" class="w-4 h-4"></i>
+          <span>Find &amp; Download</span>
+          <span id="vaultCountBadge" class="ml-0.5 px-1.5 py-0.5 text-[11px] font-semibold rounded-full bg-slate-200 text-slate-700">0</span>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-3xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
+
+    <!-- Toast Container -->
+    <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+    <!-- ==================== UPLOAD VIEW ==================== -->
+    <section id="uploadView" class="space-y-6">
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-7">
+        <div class="mb-5">
+          <h2 class="text-lg sm:text-xl font-semibold text-slate-900">Upload &amp; Lock Files</h2>
+          <p class="text-sm text-slate-500 mt-1">Drop one or multiple files, give them a searchable name, and set a hidden 9-digit access code.</p>
+        </div>
+
+        <form id="uploadForm" class="space-y-5" novalidate>
+          <!-- File Dropzone -->
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <label class="block text-sm font-medium text-slate-700">1. Select File(s)</label>
+              <button id="clearAllFilesBtn" type="button"
+                class="hidden text-xs font-medium text-rose-600 hover:text-rose-700 transition-colors">
+                Clear all
+              </button>
+            </div>
+            <div id="dropzone"
+              class="relative border-2 border-dashed border-slate-300 hover:border-indigo-400 bg-slate-50/70 hover:bg-indigo-50/30 rounded-xl p-6 text-center transition-colors cursor-pointer">
+              <input id="fileInput" type="file" multiple class="sr-only" />
+              <div id="dropzoneEmpty" class="space-y-2">
+                <div class="w-11 h-11 rounded-full bg-indigo-50 text-indigo-600 flex items-center justify-center mx-auto">
+                  <i data-lucide="files" class="w-5 h-5"></i>
+                </div>
+                <div class="text-sm text-slate-700">
+                  <span class="font-semibold text-indigo-600">Click to choose files</span> or drag and drop multiple files
+                </div>
+                <p class="text-xs text-slate-400">Any file type supported (PDF, images, docs, zip, text, etc.)</p>
+              </div>
+              <div id="dropzoneSelected" class="hidden space-y-2 text-left">
+                <div id="selectedFilesList" class="space-y-2 max-h-52 overflow-y-auto pr-1"></div>
+                <p class="text-xs text-indigo-600 font-medium text-center pt-1">Click or drop more files to add them</p>
+              </div>
+            </div>
+            <p id="fileError" class="hidden text-xs text-rose-600 mt-1.5"></p>
+          </div>
+
+          <!-- Searchable Name -->
+          <div>
+            <label for="fileNameInput" class="block text-sm font-medium text-slate-700 mb-1.5">2. File / Bundle Name (for searching)</label>
+            <div class="relative">
+              <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                <i data-lucide="tag" class="w-4 h-4"></i>
+              </div>
+              <input id="fileNameInput" type="text" maxlength="80" placeholder="e.g. Project Proposal 2026"
+                class="w-full pl-10 pr-4 py-2.5 text-sm bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all" />
+            </div>
+            <p id="nameError" class="hidden text-xs text-rose-600 mt-1.5"></p>
+          </div>
+
+          <!-- 9-Digit Code (Hidden by default) -->
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <label for="codeInput" class="block text-sm font-medium text-slate-700">3. Set 9-Digit Code</label>
+              <button id="generateCodeBtn" type="button"
+                class="text-xs font-medium text-indigo-600 hover:text-indigo-700 flex items-center gap-1 transition-colors">
+                <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                <span>Generate random code</span>
+              </button>
+            </div>
+            <div class="relative">
+              <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                <i data-lucide="key-round" class="w-4 h-4"></i>
+              </div>
+              <input id="codeInput" type="password" inputmode="numeric" maxlength="9" autocomplete="new-password"
+                placeholder="Enter 9-digit code"
+                class="w-full pl-10 pr-24 py-2.5 text-sm font-mono tracking-widest bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all" />
+              <div class="absolute inset-y-0 right-0 pr-3 flex items-center gap-2">
+                <span id="codeDigitCount" class="text-xs font-medium text-slate-400 tabular-nums">0/9</span>
+                <button id="toggleCodeVisBtn" type="button"
+                  class="p-1 rounded-md text-slate-400 hover:text-slate-700 transition-colors"
+                  title="Show or hide code" aria-label="Show or hide code">
+                  <i data-lucide="eye" class="w-4 h-4"></i>
+                </button>
+              </div>
+            </div>
+            <p id="codeError" class="hidden text-xs text-rose-600 mt-1.5"></p>
+          </div>
+
+          <button id="uploadSubmitBtn" type="submit"
+            class="w-full py-3 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white text-sm font-semibold shadow-sm transition-colors flex items-center justify-center gap-2">
+            <i data-lucide="lock" class="w-4 h-4"></i>
+            <span>Upload &amp; Lock</span>
+          </button>
+        </form>
+
+        <!-- Upload Success Banner -->
+        <div id="uploadSuccessCard" class="hidden mt-6 p-4 rounded-xl bg-emerald-50 border border-emerald-200 space-y-3">
+          <div class="flex items-start gap-2.5">
+            <div class="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0 mt-0.5">
+              <i data-lucide="check-circle-2" class="w-4 h-4"></i>
+            </div>
+            <div>
+              <h3 class="text-sm font-semibold text-emerald-950">Files uploaded &amp; locked on server!</h3>
+              <p class="text-xs text-emerald-800 mt-0.5">
+                On Device B, search for <strong id="successFileName" class="font-semibold"></strong> and enter your 9-digit code.
+              </p>
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center justify-between gap-2 bg-white border border-emerald-200 rounded-lg px-3.5 py-2.5">
+            <div class="flex items-center gap-2">
+              <div>
+                <span class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold block">9-Digit Code</span>
+                <span id="successCodeDisplay" class="text-base font-mono font-semibold tracking-widest text-slate-900">•••••••••</span>
+              </div>
+              <button id="toggleSuccessCodeBtn" type="button"
+                class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
+                title="Reveal or hide code" aria-label="Reveal or hide code">
+                <i data-lucide="eye" class="w-4 h-4"></i>
+              </button>
+            </div>
+            <div class="flex items-center gap-2">
+              <button id="copySuccessCodeBtn" type="button"
+                class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium transition-colors flex items-center gap-1.5">
+                <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                <span>Copy Code</span>
+              </button>
+              <button id="goToSearchBtn" type="button"
+                class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium transition-colors flex items-center gap-1.5">
+                <span>Go to Search</span>
+                <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Uploaded Items List -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6">
+        <div class="flex items-center justify-between mb-4">
+          <div>
+            <h3 class="text-sm font-semibold text-slate-900">Items in Vault</h3>
+            <p class="text-xs text-slate-500">Shared across all connected devices (codes hidden)</p>
+          </div>
+          <span id="uploadedListCount" class="text-xs font-medium text-slate-500"></span>
+        </div>
+        <div id="uploadedList" class="divide-y divide-slate-100"></div>
+      </div>
+    </section>
+
+    <!-- ==================== SEARCH & DOWNLOAD VIEW ==================== -->
+    <section id="searchView" class="hidden space-y-6">
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-7">
+        <div class="mb-5">
+          <h2 class="text-lg sm:text-xl font-semibold text-slate-900">Find &amp; Download Files</h2>
+          <p class="text-sm text-slate-500 mt-1">Search by name, select the item, and enter its 9-digit code to download.</p>
+        </div>
+
+        <!-- Search Input -->
+        <div class="relative">
+          <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+            <i data-lucide="search" class="w-4 h-4"></i>
+          </div>
+          <input id="searchInput" type="search" placeholder="Search file or bundle name..."
+            class="w-full pl-10 pr-20 py-3 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all" />
+          <button id="clearSearchBtn" type="button"
+            class="hidden absolute inset-y-0 right-2 my-auto h-7 px-2.5 rounded-lg text-xs font-medium text-slate-500 hover:text-slate-800 hover:bg-slate-200/70 transition-colors">
+            Clear
+          </button>
+        </div>
+
+        <!-- Search Results -->
+        <div class="mt-5">
+          <div class="flex items-center justify-between mb-2.5">
+            <span id="searchResultLabel" class="text-xs font-semibold uppercase tracking-wider text-slate-400">Matching Items</span>
+            <span id="searchResultCount" class="text-xs text-slate-500"></span>
+          </div>
+          <div id="searchResultsList" class="space-y-2.5"></div>
+        </div>
+      </div>
+
+      <!-- Unlock & Download Panel -->
+      <div id="unlockPanel" class="hidden bg-white rounded-2xl border border-indigo-200 shadow-sm p-5 sm:p-7">
+        <div class="flex items-start justify-between gap-3 mb-5">
+          <div class="flex items-center gap-3 min-w-0">
+            <div id="unlockIconBox" class="w-11 h-11 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+              <i data-lucide="lock" class="w-5 h-5"></i>
+            </div>
+            <div class="min-w-0">
+              <h3 id="unlockFileName" class="text-base font-semibold text-slate-900 truncate"></h3>
+              <p id="unlockFileMeta" class="text-xs text-slate-500 mt-0.5"></p>
+            </div>
+          </div>
+          <button id="closeUnlockBtn" type="button"
+            class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
+            title="Close">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+
+        <!-- Locked State -->
+        <form id="unlockForm" class="space-y-4" novalidate>
+          <div>
+            <label for="unlockCodeInput" class="block text-sm font-medium text-slate-700 mb-1.5">Enter 9-Digit Access Code</label>
+            <div class="flex flex-col sm:flex-row gap-2.5">
+              <div class="relative flex-1">
+                <input id="unlockCodeInput" type="password" inputmode="numeric" maxlength="9" autocomplete="off"
+                  placeholder="9-digit code"
+                  class="w-full pl-4 pr-20 py-2.5 text-sm font-mono tracking-widest bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all" />
+                <div class="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-2">
+                  <span id="unlockDigitCount" class="text-xs font-medium text-slate-400 tabular-nums">0/9</span>
+                  <button id="toggleUnlockVisBtn" type="button"
+                    class="p-1 rounded-md text-slate-400 hover:text-slate-700 transition-colors"
+                    title="Show or hide code" aria-label="Show or hide code">
+                    <i data-lucide="eye" class="w-4 h-4"></i>
+                  </button>
+                </div>
+              </div>
+              <button type="submit"
+                class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition-colors flex items-center justify-center gap-2 shrink-0">
+                <i data-lucide="unlock" class="w-4 h-4"></i>
+                <span>Verify Code</span>
+              </button>
+            </div>
+            <p id="unlockError" class="hidden text-xs text-rose-600 mt-2 flex items-center gap-1"></p>
+          </div>
+        </form>
+
+        <!-- Unlocked State -->
+        <div id="unlockedActions" class="hidden space-y-4">
+          <div class="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-between gap-2 text-emerald-900 text-sm">
+            <div class="flex items-center gap-2.5">
+              <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-600 shrink-0"></i>
+              <span>Code verified! Ready to download.</span>
+            </div>
+            <button id="downloadAllBtn" type="button"
+              class="hidden px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors flex items-center gap-1.5 shrink-0">
+              <i data-lucide="download" class="w-3.5 h-3.5"></i>
+              <span>Download All</span>
+            </button>
+          </div>
+          <div id="downloadFilesList" class="divide-y divide-slate-100 border border-slate-200 rounded-xl px-3.5 bg-slate-50/40"></div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="py-4 text-center text-xs text-slate-400 border-t border-slate-200/70 bg-white">
+    VaultDrop Server &bull; Cross-device file sharing
+  </footer>
+
+  <script>
+    (function () {
+      let vaultItems = [];
+      let pendingFiles = [];
+      let selectedUnlockId = null;
+      let lastUploadedCode = '';
+      let isSuccessCodeVisible = false;
+
+      const tabUpload = document.getElementById('tabUpload');
+      const tabSearch = document.getElementById('tabSearch');
+      const uploadView = document.getElementById('uploadView');
+      const searchView = document.getElementById('searchView');
+      const vaultCountBadge = document.getElementById('vaultCountBadge');
+
+      const dropzone = document.getElementById('dropzone');
+      const fileInput = document.getElementById('fileInput');
+      const dropzoneEmpty = document.getElementById('dropzoneEmpty');
+      const dropzoneSelected = document.getElementById('dropzoneSelected');
+      const selectedFilesList = document.getElementById('selectedFilesList');
+      const clearAllFilesBtn = document.getElementById('clearAllFilesBtn');
+
+      const uploadForm = document.getElementById('uploadForm');
+      const uploadSubmitBtn = document.getElementById('uploadSubmitBtn');
+      const fileNameInput = document.getElementById('fileNameInput');
+      const codeInput = document.getElementById('codeInput');
+      const codeDigitCount = document.getElementById('codeDigitCount');
+      const toggleCodeVisBtn = document.getElementById('toggleCodeVisBtn');
+      const generateCodeBtn = document.getElementById('generateCodeBtn');
+
+      const fileError = document.getElementById('fileError');
+      const nameError = document.getElementById('nameError');
+      const codeError = document.getElementById('codeError');
+
+      const uploadSuccessCard = document.getElementById('uploadSuccessCard');
+      const successFileName = document.getElementById('successFileName');
+      const successCodeDisplay = document.getElementById('successCodeDisplay');
+      const toggleSuccessCodeBtn = document.getElementById('toggleSuccessCodeBtn');
+      const copySuccessCodeBtn = document.getElementById('copySuccessCodeBtn');
+      const goToSearchBtn = document.getElementById('goToSearchBtn');
+
+      const uploadedList = document.getElementById('uploadedList');
+      const uploadedListCount = document.getElementById('uploadedListCount');
+
+      const searchInput = document.getElementById('searchInput');
+      const clearSearchBtn = document.getElementById('clearSearchBtn');
+      const searchResultLabel = document.getElementById('searchResultLabel');
+      const searchResultCount = document.getElementById('searchResultCount');
+      const searchResultsList = document.getElementById('searchResultsList');
+
+      const unlockPanel = document.getElementById('unlockPanel');
+      const unlockIconBox = document.getElementById('unlockIconBox');
+      const unlockFileName = document.getElementById('unlockFileName');
+      const unlockFileMeta = document.getElementById('unlockFileMeta');
+      const closeUnlockBtn = document.getElementById('closeUnlockBtn');
+      const unlockForm = document.getElementById('unlockForm');
+      const unlockCodeInput = document.getElementById('unlockCodeInput');
+      const unlockDigitCount = document.getElementById('unlockDigitCount');
+      const toggleUnlockVisBtn = document.getElementById('toggleUnlockVisBtn');
+      const unlockError = document.getElementById('unlockError');
+      const unlockedActions = document.getElementById('unlockedActions');
+      const downloadAllBtn = document.getElementById('downloadAllBtn');
+      const downloadFilesList = document.getElementById('downloadFilesList');
+      const toastContainer = document.getElementById('toastContainer');
+
+      function formatBytes(bytes) {
+        if (bytes === 0) return '0 B';
+        const k = 1024;
+        const sizes = ['B', 'KB', 'MB', 'GB'];
+        const i = Math.floor(Math.log(bytes) / Math.log(k));
+        return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
+      }
+
+      function escapeHtml(str) {
+        const div = document.createElement('div');
+        div.textContent = str;
+        return div.innerHTML;
+      }
+
+      function showToast(message, type) {
+        const colors = type === 'error' ? 'bg-rose-600 text-white' : 'bg-slate-900 text-white';
+        const toast = document.createElement('div');
+        toast.className = `pointer-events-auto px-4 py-2.5 rounded-xl shadow-lg text-xs font-medium flex items-center gap-2 transition-all ${colors}`;
+        toast.textContent = message;
+        toastContainer.appendChild(toast);
+        setTimeout(() => {
+          toast.style.opacity = '0';
+          toast.style.transform = 'translateY(6px)';
+          setTimeout(() => toast.remove(), 200);
+        }, 2600);
+      }
+
+      function copyText(text) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(() => {
+            showToast('9-digit code copied to clipboard');
+          }).catch(() => fallbackCopy(text));
+        } else {
+          fallbackCopy(text);
+        }
+      }
+
+      function fallbackCopy(text) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand('copy');
+          showToast('9-digit code copied to clipboard');
+        } catch (e) {
+          showToast('Could not copy code automatically', 'error');
+        }
+        ta.remove();
+      }
+
+      function toggleInputVisibility(inputEl, btnEl) {
+        const isPassword = inputEl.type === 'password';
+        inputEl.type = isPassword ? 'text' : 'password';
+        btnEl.innerHTML = isPassword
+          ? '<i data-lucide="eye-off" class="w-4 h-4"></i>'
+          : '<i data-lucide="eye" class="w-4 h-4"></i>';
+        if (window.lucide) lucide.createIcons();
+      }
+
+      async function fetchItems(query = '') {
+        try {
+          const url = query ? `/api/items?q=${encodeURIComponent(query)}` : '/api/items';
+          const res = await fetch(url);
+          if (!res.ok) throw new Error('Failed to load items');
+          return await res.json();
+        } catch (err) {
+          showToast('Could not reach server', 'error');
+          return [];
+        }
+      }
+
+      async function refreshAll() {
+        vaultItems = await fetchItems('');
+        renderUploadedList();
+        await renderSearchResults();
+      }
+
+      function switchTab(mode) {
+        if (mode === 'upload') {
+          uploadView.classList.remove('hidden');
+          searchView.classList.add('hidden');
+          tabUpload.className = 'px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all flex items-center gap-1.5 bg-white text-indigo-600 shadow-sm';
+          tabSearch.className = 'px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all flex items-center gap-1.5 text-slate-600 hover:text-slate-900';
+        } else {
+          uploadView.classList.add('hidden');
+          searchView.classList.remove('hidden');
+          tabSearch.className = 'px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all flex items-center gap-1.5 bg-white text-indigo-600 shadow-sm';
+          tabUpload.className = 'px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all flex items-center gap-1.5 text-slate-600 hover:text-slate-900';
+          renderSearchResults();
+        }
+      }
+
+      function updateDigitCounter(inputEl, counterEl) {
+        const digits = inputEl.value.replace(/\D/g, '').slice(0, 9);
+        if (inputEl.value !== digits) inputEl.value = digits;
+        counterEl.textContent = `${digits.length}/9`;
+        counterEl.classList.toggle('text-emerald-600', digits.length === 9);
+        counterEl.classList.toggle('text-slate-400', digits.length !== 9);
+      }
+
+      function addSelectedFiles(fileList) {
+        const incoming = Array.from(fileList || []);
+        if (incoming.length === 0) return;
+
+        incoming.forEach((f) => {
+          const exists = pendingFiles.some(
+            (p) => p.name === f.name && p.size === f.size && p.lastModified === f.lastModified
+          );
+          if (!exists) pendingFiles.push(f);
+        });
+
+        fileError.classList.add('hidden');
+        renderSelectedFiles();
+
+        if (!fileNameInput.value.trim() && pendingFiles.length > 0) {
+          const firstBase = pendingFiles[0].name.replace(/\.[^/.]+$/, '') || pendingFiles[0].name;
+          fileNameInput.value = pendingFiles.length === 1
+            ? firstBase
+            : `${firstBase} (+${pendingFiles.length - 1} more)`;
+        }
+      }
+
+      function renderSelectedFiles() {
+        const hasFiles = pendingFiles.length > 0;
+        dropzoneEmpty.classList.toggle('hidden', hasFiles);
+        dropzoneSelected.classList.toggle('hidden', !hasFiles);
+        clearAllFilesBtn.classList.toggle('hidden', !hasFiles);
+
+        if (!hasFiles) {
+          selectedFilesList.innerHTML = '';
+          return;
+        }
+
+        selectedFilesList.innerHTML = pendingFiles.map((file, idx) => `
+          <div class="flex items-center justify-between gap-3 bg-white border border-slate-200 rounded-lg p-2.5">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <div class="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+                <i data-lucide="file-check-2" class="w-4 h-4"></i>
+              </div>
+              <div class="min-w-0">
+                <p class="text-xs sm:text-sm font-medium text-slate-900 truncate">${escapeHtml(file.name)}</p>
+                <p class="text-[11px] text-slate-500">${formatBytes(file.size)}</p>
+              </div>
+            </div>
+            <button type="button" data-remove-pending="${idx}"
+              class="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors shrink-0"
+              title="Remove file">
+              <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+          </div>
+        `).join('');
+
+        if (window.lucide) lucide.createIcons();
+      }
+
+      function clearAllPendingFiles() {
+        pendingFiles = [];
+        fileInput.value = '';
+        renderSelectedFiles();
+      }
+
+      function renderUploadedList() {
+        vaultCountBadge.textContent = String(vaultItems.length);
+        uploadedListCount.textContent = `${vaultItems.length} ${vaultItems.length === 1 ? 'item' : 'items'}`;
+
+        if (vaultItems.length === 0) {
+          uploadedList.innerHTML = '<p class="py-6 text-center text-xs text-slate-400">No items in the vault yet.</p>';
+          return;
+        }
+
+        uploadedList.innerHTML = vaultItems.map((item) => {
+          const fileWord = item.fileCount === 1 ? '1 file' : `${item.fileCount} files`;
+          return `
+            <div class="py-3 flex items-center justify-between gap-3">
+              <div class="min-w-0">
+                <p class="text-sm font-medium text-slate-900 truncate">${escapeHtml(item.displayName)}</p>
+                <p class="text-xs text-slate-500 mt-0.5 truncate">
+                  ${fileWord} &bull; ${formatBytes(item.totalSize)} &bull; Locked with 9-digit code
+                </p>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      async function renderSearchResults() {
+        const query = searchInput.value.trim();
+        clearSearchBtn.classList.toggle('hidden', query.length === 0);
+
+        const matches = await fetchItems(query);
+        searchResultLabel.textContent = query ? `Results for "${query}"` : 'All Available Items';
+        searchResultCount.textContent = `${matches.length} ${matches.length === 1 ? 'item' : 'items'}`;
+
+        if (matches.length === 0) {
+          searchResultsList.innerHTML = `
+            <div class="text-center py-8 px-4 rounded-xl border border-dashed border-slate-200 bg-slate-50/60">
+              <p class="text-sm font-medium text-slate-700">${query ? `No items found matching "${escapeHtml(query)}"` : 'No files uploaded yet'}</p>
+              <p class="text-xs text-slate-500 mt-1">Upload files from any device on the Upload tab.</p>
+            </div>
+          `;
+          return;
+        }
+
+        searchResultsList.innerHTML = matches.map((item) => {
+          const isSelected = item.id === selectedUnlockId;
+          const fileWord = item.fileCount === 1 ? '1 file' : `${item.fileCount} files`;
+          return `
+            <button type="button" data-select-id="${escapeHtml(item.id)}"
+              class="w-full text-left p-3.5 rounded-xl border transition-all flex items-center justify-between gap-3 ${
+                isSelected
+                  ? 'border-indigo-500 bg-indigo-50/60 ring-2 ring-indigo-500/15'
+                  : 'border-slate-200 bg-white hover:border-indigo-300 hover:bg-slate-50/70'
+              }">
+              <div class="flex items-center gap-3 min-w-0">
+                <div class="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${
+                  isSelected ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600'
+                }">
+                  <i data-lucide="file-lock-2" class="w-4 h-4"></i>
+                </div>
+                <div class="min-w-0">
+                  <p class="text-sm font-semibold text-slate-900 truncate">${escapeHtml(item.displayName)}</p>
+                  <p class="text-xs text-slate-500 mt-0.5">${fileWord} &bull; ${formatBytes(item.totalSize)} &bull; ${escapeHtml(item.uploadedAt)}</p>
+                </div>
+              </div>
+              <span class="text-xs font-medium text-indigo-600 shrink-0 flex items-center gap-1">
+                <span>${isSelected ? 'Selected' : 'Enter code'}</span>
+                <i data-lucide="chevron-right" class="w-4 h-4"></i>
+              </span>
+            </button>
+          `;
+        }).join('');
+
+        if (window.lucide) lucide.createIcons();
+      }
+
+      function openUnlockPanel(itemId) {
+        const item = vaultItems.find((f) => f.id === itemId);
+        if (!item) return;
+
+        selectedUnlockId = itemId;
+        renderSearchResults();
+
+        const fileWord = item.fileCount === 1 ? '1 file' : `${item.fileCount} files`;
+        unlockPanel.classList.remove('hidden');
+        unlockFileName.textContent = item.displayName;
+        unlockFileMeta.textContent = `${fileWord} • ${formatBytes(item.totalSize)} • ${item.uploadedAt}`;
+
+        unlockForm.classList.remove('hidden');
+        unlockedActions.classList.add('hidden');
+        unlockCodeInput.value = '';
+        unlockCodeInput.type = 'password';
+        toggleUnlockVisBtn.innerHTML = '<i data-lucide="eye" class="w-4 h-4"></i>';
+        updateDigitCounter(unlockCodeInput, unlockDigitCount);
+        unlockError.classList.add('hidden');
+        unlockIconBox.className = 'w-11 h-11 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0';
+        unlockIconBox.innerHTML = '<i data-lucide="lock" class="w-5 h-5"></i>';
+
+        if (window.lucide) lucide.createIcons();
+        unlockCodeInput.focus();
+      }
+
+      function closeUnlockPanel() {
+        selectedUnlockId = null;
+        unlockPanel.classList.add('hidden');
+        renderSearchResults();
+      }
+
+      function renderDownloadFiles(itemId, code, attachments) {
+        downloadAllBtn.classList.toggle('hidden', attachments.length <= 1);
+        downloadFilesList.innerHTML = attachments.map((att) => {
+          const href = `/api/download/${encodeURIComponent(itemId)}/${att.index}?code=${encodeURIComponent(code)}`;
+          return `
+            <div class="py-3 flex items-center justify-between gap-3">
+              <div class="min-w-0">
+                <p class="text-sm font-medium text-slate-900 truncate">${escapeHtml(att.originalName)}</p>
+                <p class="text-xs text-slate-500">${formatBytes(att.size)}</p>
+              </div>
+              <a href="${href}" download="${escapeHtml(att.originalName)}"
+                class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-sm transition-colors flex items-center gap-1.5 shrink-0">
+                <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                <span>Download</span>
+              </a>
+            </div>
+          `;
+        }).join('');
+        if (window.lucide) lucide.createIcons();
+      }
+
+      tabUpload.addEventListener('click', () => switchTab('upload'));
+      tabSearch.addEventListener('click', () => switchTab('search'));
+
+      dropzone.addEventListener('click', (e) => {
+        if (e.target.closest('[data-remove-pending]')) return;
+        fileInput.click();
+      });
+
+      selectedFilesList.addEventListener('click', (e) => {
+        const removeBtn = e.target.closest('[data-remove-pending]');
+        if (!removeBtn) return;
+        e.stopPropagation();
+        const idx = Number(removeBtn.getAttribute('data-remove-pending'));
+        pendingFiles.splice(idx, 1);
+        renderSelectedFiles();
+      });
+
+      clearAllFilesBtn.addEventListener('click', clearAllPendingFiles);
+
+      dropzone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        dropzone.classList.add('border-indigo-500', 'bg-indigo-50/50');
+      });
+
+      dropzone.addEventListener('dragleave', () => {
+        dropzone.classList.remove('border-indigo-500', 'bg-indigo-50/50');
+      });
+
+      dropzone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dropzone.classList.remove('border-indigo-500', 'bg-indigo-50/50');
+        if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+          addSelectedFiles(e.dataTransfer.files);
+        }
+      });
+
+      fileInput.addEventListener('change', () => {
+        if (fileInput.files && fileInput.files.length > 0) {
+          addSelectedFiles(fileInput.files);
+          fileInput.value = '';
+        }
+      });
+
+      codeInput.addEventListener('input', () => {
+        updateDigitCounter(codeInput, codeDigitCount);
+        codeError.classList.add('hidden');
+      });
+
+      toggleCodeVisBtn.addEventListener('click', () => toggleInputVisibility(codeInput, toggleCodeVisBtn));
+      toggleUnlockVisBtn.addEventListener('click', () => toggleInputVisibility(unlockCodeInput, toggleUnlockVisBtn));
+      fileNameInput.addEventListener('input', () => nameError.classList.add('hidden'));
+
+      generateCodeBtn.addEventListener('click', () => {
+        const randomCode = String(Math.floor(100000000 + Math.random() * 900000000));
+        codeInput.value = randomCode;
+        updateDigitCounter(codeInput, codeDigitCount);
+        codeError.classList.add('hidden');
+        showToast('Random 9-digit code generated');
+      });
+
+      uploadForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        let valid = true;
+
+        if (pendingFiles.length === 0) {
+          fileError.textContent = 'Please select or drop at least one file.';
+          fileError.classList.remove('hidden');
+          valid = false;
+        } else {
+          fileError.classList.add('hidden');
+        }
+
+        const displayName = fileNameInput.value.trim();
+        if (!displayName) {
+          nameError.textContent = 'Please enter a searchable name.';
+          nameError.classList.remove('hidden');
+          valid = false;
+        } else {
+          nameError.classList.add('hidden');
+        }
+
+        const code = codeInput.value.trim();
+        if (!/^\d{9}$/.test(code)) {
+          codeError.textContent = 'Access code must be exactly 9 digits.';
+          codeError.classList.remove('hidden');
+          valid = false;
+        } else {
+          codeError.classList.add('hidden');
+        }
+
+        if (!valid) return;
+
+        const formData = new FormData();
+        formData.append('displayName', displayName);
+        formData.append('code', code);
+        pendingFiles.forEach((f) => formData.append('files', f));
+
+        uploadSubmitBtn.disabled = true;
+        uploadSubmitBtn.classList.add('opacity-60');
+
+        try {
+          const res = await fetch('/api/upload', { method: 'POST', body: formData });
+          const data = await res.json();
+          if (!res.ok) {
+            showToast(data.error || 'Upload failed', 'error');
+            return;
+          }
+
+          await refreshAll();
+
+          lastUploadedCode = code;
+          isSuccessCodeVisible = false;
+          successFileName.textContent = displayName;
+          successCodeDisplay.textContent = '•••••••••';
+          toggleSuccessCodeBtn.innerHTML = '<i data-lucide="eye" class="w-4 h-4"></i>';
+          uploadSuccessCard.classList.remove('hidden');
+
+          clearAllPendingFiles();
+          fileNameInput.value = '';
+          codeInput.value = '';
+          codeInput.type = 'password';
+          toggleCodeVisBtn.innerHTML = '<i data-lucide="eye" class="w-4 h-4"></i>';
+          updateDigitCounter(codeInput, codeDigitCount);
+          if (window.lucide) lucide.createIcons();
+          showToast('Files uploaded to server');
+        } catch (err) {
+          showToast('Network error while uploading', 'error');
+        } finally {
+          uploadSubmitBtn.disabled = false;
+          uploadSubmitBtn.classList.remove('opacity-60');
+        }
+      });
+
+      toggleSuccessCodeBtn.addEventListener('click', () => {
+        if (!lastUploadedCode) return;
+        isSuccessCodeVisible = !isSuccessCodeVisible;
+        successCodeDisplay.textContent = isSuccessCodeVisible ? lastUploadedCode : '•••••••••';
+        toggleSuccessCodeBtn.innerHTML = isSuccessCodeVisible
+          ? '<i data-lucide="eye-off" class="w-4 h-4"></i>'
+          : '<i data-lucide="eye" class="w-4 h-4"></i>';
+        if (window.lucide) lucide.createIcons();
+      });
+
+      copySuccessCodeBtn.addEventListener('click', () => {
+        if (lastUploadedCode) copyText(lastUploadedCode);
+      });
+
+      goToSearchBtn.addEventListener('click', () => {
+        searchInput.value = successFileName.textContent || '';
+        switchTab('search');
+      });
+
+      searchInput.addEventListener('input', renderSearchResults);
+      clearSearchBtn.addEventListener('click', () => {
+        searchInput.value = '';
+        renderSearchResults();
+        searchInput.focus();
+      });
+
+      searchResultsList.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-select-id]');
+        if (!btn) return;
+        openUnlockPanel(btn.getAttribute('data-select-id'));
+      });
+
+      closeUnlockBtn.addEventListener('click', closeUnlockPanel);
+
+      unlockCodeInput.addEventListener('input', () => {
+        updateDigitCounter(unlockCodeInput, unlockDigitCount);
+        unlockError.classList.add('hidden');
+      });
+
+      unlockForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (!selectedUnlockId) return;
+
+        const entered = unlockCodeInput.value.trim();
+        if (!/^\d{9}$/.test(entered)) {
+          unlockError.textContent = 'Please enter all 9 digits.';
+          unlockError.classList.remove('hidden');
+          unlockCodeInput.classList.add('animate-shake');
+          setTimeout(() => unlockCodeInput.classList.remove('animate-shake'), 380);
+          return;
+        }
+
+        try {
+          const res = await fetch('/api/verify', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id: selectedUnlockId, code: entered })
+          });
+          const data = await res.json();
+
+          if (!res.ok) {
+            unlockError.textContent = data.error || 'Incorrect 9-digit code.';
+            unlockError.classList.remove('hidden');
+            unlockCodeInput.classList.add('animate-shake');
+            setTimeout(() => unlockCodeInput.classList.remove('animate-shake'), 380);
+            return;
+          }
+
+          renderDownloadFiles(selectedUnlockId, entered, data.attachments || []);
+          unlockForm.classList.add('hidden');
+          unlockedActions.classList.remove('hidden');
+          unlockIconBox.className = 'w-11 h-11 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0';
+          unlockIconBox.innerHTML = '<i data-lucide="unlock" class="w-5 h-5"></i>';
+          if (window.lucide) lucide.createIcons();
+        } catch (err) {
+          unlockError.textContent = 'Could not verify code with server.';
+          unlockError.classList.remove('hidden');
+        }
+      });
+
+      downloadAllBtn.addEventListener('click', () => {
+        const links = downloadFilesList.querySelectorAll('a[download]');
+        links.forEach((link, idx) => {
+          setTimeout(() => link.click(), idx * 200);
+        });
+      });
+
+      refreshAll();
+      if (window.lucide) lucide.createIcons();
+    })();
+  </script>
+</body>
+</html>
